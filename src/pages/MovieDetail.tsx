@@ -1,46 +1,72 @@
 import { Link, useParams } from 'react-router-dom';
-import { DEMO_MOVIES, findMovie } from '../lib/movies';
 import MovieCard from '../components/MovieCard';
+import Notice from '../components/Notice';
+import { useMovies } from '../lib/movies';
+import { isSupabaseConfigured } from '../lib/supabase';
 import NotFound from './NotFound';
 
 export default function MovieDetail() {
-  const { id } = useParams();
-  const movie = findMovie(id);
+  const { slug } = useParams();
+  const { movies, loading, error } = useMovies();
+
+  if (loading) return <Notice text="Loading title…" />;
+  if (error) return <Notice text={`Could not load this title: ${error}`} />;
+  if (!isSupabaseConfigured) return <Notice text="The catalogue is not connected yet." />;
+
+  const movie = movies.find((m) => m.slug === slug);
   if (!movie) return <NotFound />;
 
-  const related = DEMO_MOVIES.filter(
-    (m) => m.id !== movie.id && m.genres.some((g) => movie.genres.includes(g)),
-  ).slice(0, 4);
+  const related = movies
+    .filter((m) => m.id !== movie.id && m.genres.some((g) => movie.genres.includes(g)))
+    .slice(0, 4);
+  const meta = [movie.year, movie.runtime ? `${movie.runtime} min` : null, movie.language, movie.country]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <>
       <section
         className="relative overflow-hidden"
-        style={{ background: `linear-gradient(120deg, ${movie.accent} 0%, #0a0a0b 80%)` }}
+        style={
+          movie.backdrop_url
+            ? { backgroundImage: `url("${movie.backdrop_url}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+            : { background: `linear-gradient(120deg, ${movie.accent} 0%, #0a0a0b 80%)` }
+        }
       >
-        <div className="absolute inset-0 bg-gradient-to-t from-ink to-transparent" aria-hidden="true" />
+        <div className="absolute inset-0 bg-gradient-to-t from-ink to-ink/40" aria-hidden="true" />
         <div className="relative mx-auto grid max-w-7xl gap-8 px-4 pb-12 pt-16 md:grid-cols-[220px_1fr]">
-          <div className="mx-auto aspect-[2/3] w-44 rounded-xl ring-1 ring-white/20 md:w-full" style={{ background: `linear-gradient(160deg, ${movie.accent}, #0a0a0b)` }}>
-            <div className="flex h-full items-end p-4">
-              <span className="font-display text-xl leading-tight">{movie.title}</span>
-            </div>
+          <div
+            className="mx-auto aspect-[2/3] w-44 overflow-hidden rounded-xl ring-1 ring-white/20 md:w-full"
+            style={movie.poster_url ? undefined : { background: `linear-gradient(160deg, ${movie.accent}, #0a0a0b)` }}
+          >
+            {movie.poster_url ? (
+              <img src={movie.poster_url} alt={`${movie.title} poster`} className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-end p-4">
+                <span className="font-display text-xl leading-tight">{movie.title}</span>
+              </div>
+            )}
           </div>
           <div>
-            <p className="text-xs uppercase tracking-[0.25em] text-gold">{movie.genres.join(' · ')}</p>
+            {movie.genres.length > 0 && (
+              <p className="text-xs uppercase tracking-[0.25em] text-gold">{movie.genres.join(' · ')}</p>
+            )}
             <h1 className="mt-2 font-display text-4xl sm:text-5xl">{movie.title}</h1>
-            <p className="mt-3 text-sm text-white/60">
-              {movie.year} · {movie.runtime} min · {movie.language} · {movie.country}
-            </p>
-            <p className="mt-6 max-w-2xl leading-relaxed text-white/85">{movie.synopsis}</p>
+            {meta && <p className="mt-3 text-sm text-white/60">{meta}</p>}
+            {movie.synopsis && <p className="mt-6 max-w-2xl leading-relaxed text-white/85">{movie.synopsis}</p>}
             <dl className="mt-6 grid max-w-md grid-cols-2 gap-4 text-sm">
-              <div>
-                <dt className="text-white/50">Director</dt>
-                <dd>{movie.director}</dd>
-              </div>
-              <div>
-                <dt className="text-white/50">NexBrief rating</dt>
-                <dd className="text-gold">{movie.rating.toFixed(1)} / 10</dd>
-              </div>
+              {movie.director && (
+                <div>
+                  <dt className="text-white/50">Director</dt>
+                  <dd>{movie.director}</dd>
+                </div>
+              )}
+              {movie.rating !== null && (
+                <div>
+                  <dt className="text-white/50">NexBrief rating</dt>
+                  <dd className="text-gold">{movie.rating.toFixed(1)} / 10</dd>
+                </div>
+              )}
             </dl>
           </div>
         </div>
@@ -48,17 +74,26 @@ export default function MovieDetail() {
 
       <div className="mx-auto max-w-7xl space-y-12 px-4 py-12">
         <section>
-          <h2 className="font-display text-2xl">Where to watch</h2>
-          <p className="mt-3 rounded-lg border border-white/10 bg-charcoal p-4 text-sm text-white/60">
-            No authorised streaming or download providers have been added for this title yet. Verified providers will appear here.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="font-display text-2xl">Reviews</h2>
-          <p className="mt-3 rounded-lg border border-white/10 bg-charcoal p-4 text-sm text-white/60">
-            Reviews and ratings open in a later phase, once accounts are connected.
-          </p>
+          <h2 className="font-display text-2xl">Official download</h2>
+          {movie.download_url ? (
+            <div className="mt-3 space-y-3">
+              <a
+                href={movie.download_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block rounded-full bg-gold px-6 py-2.5 text-sm font-semibold text-ink transition hover:bg-gold/90"
+              >
+                Download from {movie.download_provider ?? 'the official site'}
+              </a>
+              <p className="text-xs text-white/50">
+                You will leave NexBrief and go to the official provider's website.
+              </p>
+            </div>
+          ) : (
+            <p className="mt-3 rounded-lg border border-white/10 bg-charcoal p-4 text-sm text-white/60">
+              No official download link has been added for this title yet.
+            </p>
+          )}
         </section>
 
         {related.length > 0 && (
@@ -72,7 +107,9 @@ export default function MovieDetail() {
           </section>
         )}
 
-        <Link to="/movies" className="inline-block text-sm text-gold hover:underline">← Back to all movies</Link>
+        <Link to="/movies" className="inline-block text-sm text-gold hover:underline">
+          ← Back to all movies
+        </Link>
       </div>
     </>
   );
