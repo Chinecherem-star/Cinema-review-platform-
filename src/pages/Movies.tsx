@@ -1,6 +1,8 @@
 import { useSearchParams } from 'react-router-dom';
-import { DEMO_MOVIES, GENRES } from '../lib/movies';
 import MovieCard from '../components/MovieCard';
+import Notice from '../components/Notice';
+import { genresOf, useMovies } from '../lib/movies';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 const SORTS: Record<string, string> = {
   popular: 'Most popular',
@@ -10,20 +12,11 @@ const SORTS: Record<string, string> = {
 
 export default function Movies() {
   const [params, setParams] = useSearchParams();
+  const { movies, loading, error } = useMovies();
+
   const q = (params.get('q') ?? '').trim();
   const genre = params.get('genre') ?? '';
   const sort = params.get('sort') ?? 'popular';
-
-  const needle = q.toLowerCase();
-  const results = DEMO_MOVIES.filter(
-    (m) =>
-      (!genre || m.genres.includes(genre)) &&
-      (!needle || m.title.toLowerCase().includes(needle) || m.director.toLowerCase().includes(needle)),
-  ).sort((a, b) => {
-    if (sort === 'rating') return b.rating - a.rating;
-    if (sort === 'newest') return b.year - a.year;
-    return b.popularity - a.popularity;
-  });
 
   function update(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -32,10 +25,30 @@ export default function Movies() {
     setParams(next);
   }
 
+  if (loading) return <Notice text="Loading titles…" />;
+  if (error) return <Notice text={`Could not load titles: ${error}`} />;
+  if (!isSupabaseConfigured) return <Notice text="The catalogue is not connected yet." />;
+  if (movies.length === 0) return <Notice text="No titles have been published yet." />;
+
+  const needle = q.toLowerCase();
+  const results = movies
+    .filter(
+      (m) =>
+        (!genre || m.genres.includes(genre)) &&
+        (!needle ||
+          m.title.toLowerCase().includes(needle) ||
+          (m.director ?? '').toLowerCase().includes(needle)),
+    )
+    .sort((a, b) => {
+      if (sort === 'rating') return (b.rating ?? 0) - (a.rating ?? 0);
+      if (sort === 'newest') return (b.year ?? 0) - (a.year ?? 0);
+      return b.popularity - a.popularity;
+    });
+  const genres = genresOf(movies);
+
   return (
     <section className="mx-auto max-w-7xl px-4 py-10">
       <h1 className="font-display text-3xl text-gold">Discover movies</h1>
-      <p className="mt-1 text-sm text-white/50">Demonstration titles. Live TMDB results arrive in Phase 2.</p>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         <input
@@ -52,8 +65,10 @@ export default function Movies() {
           className="rounded-lg border border-white/15 bg-charcoal px-4 py-2.5 text-sm focus:border-gold focus:outline-none"
         >
           <option value="">All genres</option>
-          {GENRES.map((g) => (
-            <option key={g} value={g}>{g}</option>
+          {genres.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
           ))}
         </select>
         <select
@@ -63,7 +78,9 @@ export default function Movies() {
           className="rounded-lg border border-white/15 bg-charcoal px-4 py-2.5 text-sm focus:border-gold focus:outline-none"
         >
           {Object.entries(SORTS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
+            <option key={value} value={value}>
+              {label}
+            </option>
           ))}
         </select>
       </div>
